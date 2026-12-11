@@ -25,6 +25,8 @@ target_compile_definitions(cg PRIVATE
     ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
     # F12 және --screenshots скриншоттары осы бумаға сақталады
     SCREENSHOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/screenshots"
+    # --video бейнежазбасы осы бумаға сақталады (MJPEG AVI)
+    VIDEO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/video"
 )
 
 set_target_properties(cg PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
