@@ -4,7 +4,7 @@
 //  Бір сахна — көрсеткіш стенд. 14-аптаның әр ұғымы көзбен көрінеді:
 //      1-қатар (материал):  A B C D E — shininess 4 / 16 / 32 / 128 / 256
 //      2-қатар (қашықтық):  1 2 3 4 5 — материал бірдей (C), z = −2 … −24
-//      жарық көзі (ақ куб): 1-қатардың бойымен x = −5 … +5 жүреді
+//      жарық көзі (ақ куб): 1-қатардың бойымен x = −4.5 … +4.5 жүреді
 //
 //  Негізі 13–14-апталар: нормальдар, normalMatrix, Блинн-Фонг, Material/Light
 //  құрылымдары, жылтырлық картасы (1-бірлік), әлсіреу, прожектор.
@@ -88,11 +88,11 @@ const float     ROW2_Z[5] = { -2.0f, -6.0f, -10.0f, -16.0f, -24.0f };
 const glm::vec3 SCENE_CENTER(0.0f, 0.5f, -6.0f);   // прожектор осы нүктеге қарайды
 
 // Жарық көзі 1-қатардың биіктігінде (y = 1.5), алдыңғы жақтарынан 1.5 бірлік алда,
-// x = −5 … +5 бойымен жүреді: қай кубтың алдынан өтсе, сол кубта дақ пайда болады.
+// x = −4.5 … +4.5 бойымен жүреді: қай кубтың алдынан өтсе, сол кубта дақ пайда болады.
 // 2-қатар (y = 0) осы сызықтың астынан басталады; жарық ортада тұрғанда кубтардың
 // центріне дейінгі қашықтық √(1.5² + z²) = 2.5, 6.18, 10.11, 16.07, 24.05.
 const float LIGHT_Y = 1.5f;
-const float LIGHT_RANGE = 5.0f;
+const float LIGHT_RANGE = 4.5f;
 const float LIGHT_SPEED = 0.35f;              // бір толық жүріс (бар-қайт) ≈ 18 с
 
 glm::vec3 lightPathPos(float t) {
@@ -123,13 +123,16 @@ glm::vec3 lightPos(0.0f);
 float     lightTime = 0.0f;
 
 // Тек --measure режимі үшін: бір ғана кубты сызу және specular-ды өшіру
-int  gOnlyRow2 = -1;
-bool gNoSpec   = false;
+int       gOnlyRow2     = -1;
+bool      gNoSpec       = false;
+bool      gSpecOnly     = false;      // ambient пен diffuse = 0, specular = 1
+float     gShinOverride = 0.0f;
+glm::vec3 gSpotDir(0.0f);             // нөл емес болса — прожектор бағыты осы
 
 // =====================================================================
 //  КАМЕРА (10-апта)
 // =====================================================================
-const glm::vec3 START_CAM_POS   (1.2f, 2.6f, 7.5f);
+const glm::vec3 START_CAM_POS   (1.0f, 2.8f, 9.0f);
 const glm::vec3 START_CAM_TARGET(0.0f, 0.8f, -5.0f);
 
 glm::vec3 camPos   = START_CAM_POS;
@@ -599,12 +602,14 @@ struct GL {
 };
 
 void setMaterial(GLuint shader, const MatPreset& m) {
-    glm::vec3 spec = gNoSpec ? glm::vec3(0.0f) : m.spec;
-    glUniform3f (glGetUniformLocation(shader, "material.ambient"), 1.0f, 1.0f, 1.0f);
-    glUniform3f (glGetUniformLocation(shader, "material.diffuse"), 1.0f, 1.0f, 1.0f);
+    glm::vec3 spec = gNoSpec ? glm::vec3(0.0f) : gSpecOnly ? glm::vec3(1.0f) : m.spec;
+    float     base = gSpecOnly ? 0.0f : 1.0f;      // --measure: тек specular қалады
+    float     shin = gShinOverride > 0.0f ? gShinOverride : m.shininess;
+    glUniform3f (glGetUniformLocation(shader, "material.ambient"), base, base, base);
+    glUniform3f (glGetUniformLocation(shader, "material.diffuse"), base, base, base);
     glUniform3fv(glGetUniformLocation(shader, "material.specular"), 1, glm::value_ptr(spec));
     // [ ] — барлық материалдың shininess-і бірдей коэффициентке көбейтіледі
-    glUniform1f (glGetUniformLocation(shader, "material.shininess"), m.shininess * st.shinScale);
+    glUniform1f (glGetUniformLocation(shader, "material.shininess"), shin * st.shinScale);
 }
 
 void drawCube(GLuint shader, const glm::mat4& model, const glm::vec2& uv) {
@@ -633,7 +638,8 @@ void renderScene(const GL& g) {
     glUniform3fv(glGetUniformLocation(s, "viewPos"), 1, glm::value_ptr(camPos));
 
     // Жарық. Прожектор бағыты — жарық көзінен сахнаның ортасына (әр кадр жаңарады)
-    glm::vec3 dir = glm::normalize(SCENE_CENTER - lightPos);
+    glm::vec3 dir = gSpotDir != glm::vec3(0.0f) ? gSpotDir
+                                                : glm::normalize(SCENE_CENTER - lightPos);
     glUniform3fv(glGetUniformLocation(s, "light.position"),  1, glm::value_ptr(lightPos));
     glUniform3fv(glGetUniformLocation(s, "light.direction"), 1, glm::value_ptr(dir));
     glUniform1f (glGetUniformLocation(s, "light.cutOff"),      glm::cos(glm::radians(12.5f)));
@@ -760,6 +766,53 @@ void runMeasure(GLFWwindow* window, const GL& g) {
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
+
+    // --- 1-есеп: cos(N, H) = 0.9 болғанда spec. Тек specular (ambient = diffuse = 0),
+    // карта мен әлсіреу өшірулі → пиксель = 255 · 0.9ⁿ. L мен V H-тан ±12° бұрылған.
+    glm::vec3 P(0.0f, 0.0f, ROW2_Z[0] + 0.5f);              // 1-кубтың алдыңғы жағы, N = (0,0,1)
+    float th = acos(0.9f), beta = glm::radians(12.0f);
+    auto onXZ = [](float a) { return glm::vec3(sin(a), 0.0f, cos(a)); };
+    gOnlyRow2 = 0; gNoSpec = false; gSpecOnly = true;
+    st = State(); st.specMap = false; st.attenuation = false;
+    lightPos = P + 2.0f * onXZ(th + beta);
+    aimCamera(P + 2.5f * onXZ(th - beta), P);
+    std::printf("\n  1-есеп: cos θ = 0.9\n  shininess | 0.9ⁿ есеп    | өлшенген (пиксель / 255)\n");
+    for (float n : { 4.0f, 16.0f, 32.0f, 128.0f, 256.0f }) {
+        gShinOverride = n;
+        renderScene(g);
+        glFinish();
+        double meas = centerBrightness() / (21.0 * 21.0 * 3.0) / 255.0;
+        std::printf("  %9.0f | %.3e    | %.4f\n", n, pow(0.9, n), meas);
+        glfwSwapBuffers(window);
+        glfwPollEvents();
+    }
+    gShinOverride = 0.0f; gSpecOnly = false;
+
+    // --- 5-есеп: прожектор осінен 10°, 15°, 20° бұрыштағы intensity.
+    // Жарық (0,0,0), жақ ортасы P осі бойында; прожекторды α-ға бұрамыз.
+    // Пиксель қатынасы (прожектор / нүктелік) = (0.2 + 0.8·I) / 1.0 → I = (қатынас − 0.2) / 0.8
+    gNoSpec = true;
+    st = State();
+    lightPos = glm::vec3(0.0f);
+    aimCamera(P + glm::vec3(0.6f, 0.4f, 2.0f), P);
+    std::printf("\n  5-есеп: cutOff = cos 12.5°, outerCutOff = cos 17.5°\n  бұрыш | cos     | I есеп | I өлшенген\n");
+    for (float a : { 10.0f, 15.0f, 20.0f }) {
+        double v[2];
+        for (int k = 0; k < 2; k++) {
+            st.spotlight = (k == 0);
+            gSpotDir = glm::vec3(sin(glm::radians(a)), 0.0f, -cos(glm::radians(a)));
+            renderScene(g);
+            glFinish();
+            v[k] = centerBrightness();
+        }
+        double c = cos(glm::radians(a));
+        double co = cos(glm::radians(12.5)), oc = cos(glm::radians(17.5));
+        double calc = std::min(1.0, std::max(0.0, (c - oc) / (co - oc)));
+        std::printf("  %5.0f° | %.5f | %.4f | %.4f\n", a, c, calc, (v[0] / v[1] - 0.2) / 0.8);
+        glfwSwapBuffers(window);
+        glfwPollEvents();
+    }
+    gSpotDir = glm::vec3(0.0f);
     gOnlyRow2 = -1;
     gNoSpec = false;
 }
