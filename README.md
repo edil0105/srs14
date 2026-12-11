@@ -20,7 +20,7 @@ cmake --build build
 ./build/bin/cg                 # қалыпты режим
 ./build/bin/cg --screenshots   # screenshots/ ішіндегі 7 суретті қайта түсіреді
 ./build/bin/cg --measure       # README-дегі есептерді пиксельден өлшейді
-./build/bin/cg --video         # video/stand.avi бейнежазбасын жазады
+./build/bin/cg --video         # video/stand.avi бейнежазбасын жазады (→ MP4: tools/avi_to_mp4.ps1)
 ```
 
 Windows-та: Visual Studio 2022 → **File → Open → Folder** → F5 (`docs/SETUP.md`).
@@ -168,8 +168,7 @@ shininess-те Блинн-Фонгтың дағы кеңірек (3-есепті
 
 ## Бейнежазба
 
-[`video/stand.avi`](video/stand.avi) — 36 секунд, 800 × 600, 15 кадр/с, MJPEG
-(VLC, Windows «Медиа ойнатқыш» ашады).
+[`video/stand.mp4`](video/stand.mp4) — 36 секунд, 800 × 600, 15 кадр/с, H.264.
 
 - 0–18 с: нүктелік жарық стендтің бойымен бір толық айналып шығады
   (ортадан → E → A → ортаға). Дақ A-да кең және күңгірт, E-де кішкентай әрі өткір.
@@ -177,9 +176,16 @@ shininess-те Блинн-Фонгтың дағы кеңірек (3-есепті
   сахна ортасына бағытталған, сондықтан шам жылжыған сайын жарық дағы да жылжиды.
 
 Бейне бағдарламаның өзімен жазылады (`--video`): әр кадр `glReadPixels` арқылы
-оқылып, `stb_image_write` арқылы JPEG-ке сығылады да, MJPEG AVI файлына
-жиналады. Уақыт кадр нөмірінен есептеледі, сондықтан нәтиже компьютер
-жылдамдығына тәуелсіз.
+оқылып, `stb_image_write` арқылы JPEG-ке сығылады да, `video/stand.avi`
+(MJPEG) файлына жиналады. Уақыт кадр нөмірінен есептеледі, сондықтан нәтиже
+компьютер жылдамдығына тәуелсіз. Сосын AVI Windows-тың өз H.264 кодтағышымен
+(Media Foundation, ffmpeg керек емес) MP4-ке айналдырылады:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\avi_to_mp4.ps1 -dir <video бумасының толық жолы>
+```
+
+AVI репоға салынбаған (`.gitignore`).
 
 ---
 
@@ -447,7 +453,8 @@ srs14/
 │   ├── 05-no-attenuation.png
 │   ├── 06-spotlight.png
 │   └── 07-closeup-E.png
-├── video/stand.avi             бейнежазба, 36 с
+├── video/stand.mp4             бейнежазба, 36 с, H.264
+├── tools/avi_to_mp4.ps1        AVI → MP4 (Windows Media Foundation)
 ├── docs/SETUP.md
 └── external/                   glad, stb
 ```
